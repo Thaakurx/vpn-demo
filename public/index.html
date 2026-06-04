@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>VPN Demo Server</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0d0d1a;
+      color: #e0e0ff;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .container {
+      text-align: center;
+      padding: 2rem;
+      max-width: 700px;
+      width: 100%;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(0, 255, 136, 0.1);
+      border: 1px solid rgba(0, 255, 136, 0.3);
+      color: #00ff88;
+      padding: 6px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 2rem;
+      letter-spacing: 0.5px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      background: #00ff88;
+      border-radius: 50%;
+      animation: pulse 1.5s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.8); }
+    }
+
+    h1 {
+      font-size: 3rem;
+      font-weight: 800;
+      background: linear-gradient(135deg, #7b8fff, #00c8ff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 1rem;
+      line-height: 1.1;
+    }
+
+    .subtitle {
+      color: #8888aa;
+      font-size: 1.1rem;
+      margin-bottom: 3rem;
+      line-height: 1.6;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 1rem;
+      margin-bottom: 3rem;
+    }
+
+    .stat-card {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 16px;
+      padding: 1.25rem 1rem;
+      transition: border-color 0.2s;
+    }
+
+    .stat-card:hover {
+      border-color: rgba(123, 143, 255, 0.4);
+    }
+
+    .stat-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #5555aa;
+      margin-bottom: 0.5rem;
+    }
+
+    .stat-value {
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: #c0c8ff;
+    }
+
+    .tech-stack {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.5rem;
+      margin-bottom: 2.5rem;
+    }
+
+    .tag {
+      background: rgba(123, 143, 255, 0.1);
+      border: 1px solid rgba(123, 143, 255, 0.2);
+      color: #9aa8ff;
+      padding: 4px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .footer {
+      color: #44445a;
+      font-size: 12px;
+      margin-top: 2rem;
+    }
+
+    .footer span { color: #6666aa; }
+
+    #uptime-counter { color: #00ff88; font-weight: 600; }
+    #hostname { color: #7b8fff; font-weight: 600; }
+    #memory { color: #00c8ff; font-weight: 600; }
+    #timestamp { color: #ff8844; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="badge">
+      <span class="dot"></span>
+      Server Online
+    </div>
+
+    <h1>VPN Demo Server</h1>
+    <p class="subtitle">
+      Deployed on Hostinger VPS via Dokploy.<br/>
+      Docker container running Node.js + Express.
+    </p>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Uptime</div>
+        <div class="stat-value" id="uptime-counter">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Hostname</div>
+        <div class="stat-value" id="hostname">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Free Memory</div>
+        <div class="stat-value" id="memory">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Last Check</div>
+        <div class="stat-value" id="timestamp">—</div>
+      </div>
+    </div>
+
+    <div class="tech-stack">
+      <span class="tag">Docker</span>
+      <span class="tag">Node.js 20</span>
+      <span class="tag">Express</span>
+      <span class="tag">Dokploy</span>
+      <span class="tag">Hostinger VPS</span>
+    </div>
+
+    <div class="footer">
+      Deployment demo &nbsp;·&nbsp; <span>VPN Server Project</span>
+    </div>
+  </div>
+
+  <script>
+    function formatUptime(seconds) {
+      const h = Math.floor(seconds / 3600);
+      const m = Math.floor((seconds % 3600) / 60);
+      const s = seconds % 60;
+      if (h > 0) return `${h}h ${m}m`;
+      if (m > 0) return `${m}m ${s}s`;
+      return `${s}s`;
+    }
+
+    async function fetchStatus() {
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        document.getElementById('uptime-counter').textContent = formatUptime(data.uptime);
+        document.getElementById('hostname').textContent = data.hostname;
+        document.getElementById('memory').textContent = data.memory.free;
+        const t = new Date(data.timestamp);
+        document.getElementById('timestamp').textContent =
+          t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      } catch (e) {
+        console.error('Status fetch failed', e);
+      }
+    }
+
+    fetchStatus();
+    setInterval(fetchStatus, 5000);
+  </script>
+</body>
+</html>
