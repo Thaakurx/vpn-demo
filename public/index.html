@@ -1,213 +1,658 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
+  <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>VPN Demo Server</title>
+  <title>VPN Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg:       #0b0d14;
+      --surface:  #111422;
+      --border:   #1e2235;
+      --text:     #c8d0f0;
+      --muted:    #4a5070;
+      --accent:   #4f7cff;
+      --green:    #00e88a;
+      --red:      #ff4f6a;
+      --yellow:   #ffb84f;
+      --cyan:     #00d4ff;
+      --purple:   #9b6fff;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); display:flex; height:100vh; overflow:hidden; }
 
-    body {
-      font-family: 'Segoe UI', system-ui, sans-serif;
-      background: #0d0d1a;
-      color: #e0e0ff;
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
+    /* ── Sidebar ── */
+    .sidebar {
+      width:220px; min-width:220px; background:var(--surface);
+      border-right:1px solid var(--border); display:flex; flex-direction:column; padding:0;
+    }
+    .logo {
+      padding:22px 20px 18px;
+      border-bottom:1px solid var(--border);
+      display:flex; align-items:center; gap:10px;
+    }
+    .logo-icon {
+      width:34px; height:34px; background:linear-gradient(135deg,var(--accent),var(--purple));
+      border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:17px;
+    }
+    .logo-text { font-size:15px; font-weight:700; letter-spacing:0.3px; }
+    .logo-sub  { font-size:10px; color:var(--muted); margin-top:1px; }
+
+    .nav { padding:14px 10px; flex:1; }
+    .nav-item {
+      display:flex; align-items:center; gap:10px; padding:10px 12px;
+      border-radius:8px; cursor:pointer; font-size:13px; font-weight:500;
+      color:var(--muted); transition:all 0.15s; margin-bottom:3px;
+    }
+    .nav-item:hover { background:rgba(79,124,255,0.07); color:var(--text); }
+    .nav-item.active { background:rgba(79,124,255,0.14); color:var(--accent); }
+    .nav-item .icon { font-size:15px; width:18px; text-align:center; }
+
+    .sidebar-footer {
+      padding:14px 16px; border-top:1px solid var(--border); font-size:11px; color:var(--muted);
+    }
+    .status-dot {
+      display:inline-block; width:7px; height:7px; border-radius:50%;
+      background:var(--green); margin-right:5px; animation:blink 1.8s infinite;
+    }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+    /* ── Main ── */
+    .main { flex:1; display:flex; flex-direction:column; overflow:hidden; }
+
+    .topbar {
+      background:var(--surface); border-bottom:1px solid var(--border);
+      padding:0 24px; height:58px; display:flex; align-items:center; justify-content:space-between;
+      flex-shrink:0;
+    }
+    .page-title { font-size:16px; font-weight:700; }
+    .topbar-right { display:flex; align-items:center; gap:12px; }
+    .badge-online {
+      background:rgba(0,232,138,0.12); border:1px solid rgba(0,232,138,0.25);
+      color:var(--green); padding:4px 12px; border-radius:999px; font-size:12px; font-weight:600;
+    }
+    .hostname-tag {
+      background:rgba(79,124,255,0.1); border:1px solid rgba(79,124,255,0.2);
+      color:#7fa0ff; padding:4px 12px; border-radius:999px; font-size:12px;
     }
 
-    .container {
-      text-align: center;
-      padding: 2rem;
-      max-width: 700px;
-      width: 100%;
+    .content { flex:1; overflow-y:auto; padding:24px; }
+
+    /* ── Sections ── */
+    .section { display:none; }
+    .section.active { display:block; }
+
+    /* ── Stat cards ── */
+    .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:14px; margin-bottom:24px; }
+    .card {
+      background:var(--surface); border:1px solid var(--border);
+      border-radius:14px; padding:18px 20px; transition:border-color 0.2s;
+    }
+    .card:hover { border-color:rgba(79,124,255,0.3); }
+    .card-label { font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--muted); margin-bottom:10px; }
+    .card-value { font-size:2rem; font-weight:800; line-height:1; }
+    .card-sub   { font-size:11px; color:var(--muted); margin-top:6px; }
+    .card-bar   { height:4px; background:rgba(255,255,255,0.06); border-radius:2px; margin-top:10px; overflow:hidden; }
+    .card-bar-fill { height:100%; border-radius:2px; transition:width 0.6s; }
+
+    .c-cpu  .card-value { color:var(--cyan); }
+    .c-cpu  .card-bar-fill { background:var(--cyan); }
+    .c-mem  .card-value { color:var(--purple); }
+    .c-mem  .card-bar-fill { background:var(--purple); }
+    .c-conn .card-value { color:var(--green); }
+    .c-up   .card-value { color:var(--yellow); }
+    .c-net  .card-value { color:var(--accent); }
+
+    /* ── Chart grid ── */
+    .chart-grid { display:grid; grid-template-columns:2fr 1fr; gap:14px; margin-bottom:24px; }
+    .chart-box {
+      background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:18px 20px;
+    }
+    .chart-box h3 { font-size:12px; text-transform:uppercase; letter-spacing:1px; color:var(--muted); margin-bottom:16px; }
+    .chart-wrap { position:relative; height:160px; }
+
+    /* ── Table ── */
+    .table-box {
+      background:var(--surface); border:1px solid var(--border); border-radius:14px; overflow:hidden; margin-bottom:24px;
+    }
+    .table-header {
+      padding:16px 20px; border-bottom:1px solid var(--border);
+      display:flex; align-items:center; justify-content:space-between;
+    }
+    .table-header h3 { font-size:13px; font-weight:700; }
+    .btn {
+      padding:7px 14px; border-radius:8px; border:none; cursor:pointer;
+      font-size:12px; font-weight:600; transition:all 0.15s;
+    }
+    .btn-primary { background:var(--accent); color:#fff; }
+    .btn-primary:hover { background:#3d6aff; }
+    .btn-danger  { background:rgba(255,79,106,0.15); color:var(--red); border:1px solid rgba(255,79,106,0.2); }
+    .btn-danger:hover  { background:rgba(255,79,106,0.25); }
+    .btn-warn    { background:rgba(255,184,79,0.12); color:var(--yellow); border:1px solid rgba(255,184,79,0.2); font-size:11px; padding:5px 10px; }
+    .btn-warn:hover { background:rgba(255,184,79,0.2); }
+
+    table { width:100%; border-collapse:collapse; }
+    th { padding:10px 18px; text-align:left; font-size:10px; text-transform:uppercase; letter-spacing:1px; color:var(--muted); border-bottom:1px solid var(--border); }
+    td { padding:13px 18px; font-size:13px; border-bottom:1px solid rgba(255,255,255,0.03); }
+    tr:last-child td { border-bottom:none; }
+    tr:hover td { background:rgba(255,255,255,0.015); }
+    .peer-name { font-weight:600; color:var(--text); }
+    .proto-badge {
+      display:inline-block; padding:2px 8px; border-radius:4px; font-size:10px; font-weight:700;
+      letter-spacing:0.5px;
+    }
+    .proto-wg  { background:rgba(79,124,255,0.15); color:var(--accent); }
+    .proto-ovpn{ background:rgba(155,111,255,0.15); color:var(--purple); }
+    .status-active   { color:var(--green); font-size:11px; font-weight:600; }
+    .status-inactive { color:var(--red);   font-size:11px; font-weight:600; }
+
+    /* ── Logs ── */
+    .log-box {
+      background:var(--surface); border:1px solid var(--border); border-radius:14px; overflow:hidden;
+    }
+    .log-header {
+      padding:14px 20px; border-bottom:1px solid var(--border);
+      display:flex; align-items:center; justify-content:space-between;
+    }
+    .log-header h3 { font-size:13px; font-weight:700; }
+    .log-terminal {
+      background:#070910; font-family:'SF Mono','Fira Code',monospace; font-size:12px;
+      padding:14px 16px; height:320px; overflow-y:auto; line-height:1.7;
+    }
+    .log-line { padding:1px 0; }
+    .log-line .ts { color:#2a3050; margin-right:8px; }
+    .log-info  .msg { color:#7fa0ff; }
+    .log-data  .msg { color:#6be0a8; }
+    .log-warn  .msg { color:var(--yellow); }
+    .log-err   .msg { color:var(--red); }
+
+    /* ── Network section ── */
+    .net-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:24px; }
+
+    /* ── Settings ── */
+    .settings-grid { display:grid; gap:14px; max-width:560px; }
+    .setting-row {
+      background:var(--surface); border:1px solid var(--border); border-radius:12px;
+      padding:16px 20px; display:flex; align-items:center; justify-content:space-between;
+    }
+    .setting-label { font-size:13px; font-weight:600; }
+    .setting-sub   { font-size:11px; color:var(--muted); margin-top:3px; }
+    .toggle {
+      width:42px; height:24px; border-radius:12px; background:var(--border);
+      position:relative; cursor:pointer; transition:background 0.2s;
+    }
+    .toggle.on { background:var(--green); }
+    .toggle::after {
+      content:''; position:absolute; width:18px; height:18px; border-radius:50%;
+      background:#fff; top:3px; left:3px; transition:transform 0.2s;
+    }
+    .toggle.on::after { transform:translateX(18px); }
+    .select-input {
+      background:rgba(255,255,255,0.06); border:1px solid var(--border); color:var(--text);
+      padding:6px 10px; border-radius:7px; font-size:12px; cursor:pointer;
     }
 
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      background: rgba(0, 255, 136, 0.1);
-      border: 1px solid rgba(0, 255, 136, 0.3);
-      color: #00ff88;
-      padding: 6px 16px;
-      border-radius: 999px;
-      font-size: 13px;
-      font-weight: 600;
-      margin-bottom: 2rem;
-      letter-spacing: 0.5px;
-    }
-
-    .dot {
-      width: 8px;
-      height: 8px;
-      background: #00ff88;
-      border-radius: 50%;
-      animation: pulse 1.5s infinite;
-    }
-
-    @keyframes pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.4; transform: scale(0.8); }
-    }
-
-    h1 {
-      font-size: 3rem;
-      font-weight: 800;
-      background: linear-gradient(135deg, #7b8fff, #00c8ff);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-      margin-bottom: 1rem;
-      line-height: 1.1;
-    }
-
-    .subtitle {
-      color: #8888aa;
-      font-size: 1.1rem;
-      margin-bottom: 3rem;
-      line-height: 1.6;
-    }
-
-    .stats-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-      gap: 1rem;
-      margin-bottom: 3rem;
-    }
-
-    .stat-card {
-      background: rgba(255,255,255,0.04);
-      border: 1px solid rgba(255,255,255,0.08);
-      border-radius: 16px;
-      padding: 1.25rem 1rem;
-      transition: border-color 0.2s;
-    }
-
-    .stat-card:hover {
-      border-color: rgba(123, 143, 255, 0.4);
-    }
-
-    .stat-label {
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      color: #5555aa;
-      margin-bottom: 0.5rem;
-    }
-
-    .stat-value {
-      font-size: 1.3rem;
-      font-weight: 700;
-      color: #c0c8ff;
-    }
-
-    .tech-stack {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 0.5rem;
-      margin-bottom: 2.5rem;
-    }
-
-    .tag {
-      background: rgba(123, 143, 255, 0.1);
-      border: 1px solid rgba(123, 143, 255, 0.2);
-      color: #9aa8ff;
-      padding: 4px 12px;
-      border-radius: 6px;
-      font-size: 12px;
-      font-weight: 500;
-    }
-
-    .footer {
-      color: #44445a;
-      font-size: 12px;
-      margin-top: 2rem;
-    }
-
-    .footer span { color: #6666aa; }
-
-    #uptime-counter { color: #00ff88; font-weight: 600; }
-    #hostname { color: #7b8fff; font-weight: 600; }
-    #memory { color: #00c8ff; font-weight: 600; }
-    #timestamp { color: #ff8844; font-weight: 600; }
+    /* scrollbar */
+    ::-webkit-scrollbar { width:5px; height:5px; }
+    ::-webkit-scrollbar-track { background:transparent; }
+    ::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <div class="badge">
-      <span class="dot"></span>
-      Server Online
-    </div>
 
-    <h1>VPN Demo Server</h1>
-    <p class="subtitle">
-      Deployed on Hostinger VPS via Dokploy.<br/>
-      Docker container running Node.js + Express.
-    </p>
-
-    <div class="stats-grid">
-      <div class="stat-card">
-        <div class="stat-label">Uptime</div>
-        <div class="stat-value" id="uptime-counter">—</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Hostname</div>
-        <div class="stat-value" id="hostname">—</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Free Memory</div>
-        <div class="stat-value" id="memory">—</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Last Check</div>
-        <div class="stat-value" id="timestamp">—</div>
-      </div>
-    </div>
-
-    <div class="tech-stack">
-      <span class="tag">Docker</span>
-      <span class="tag">Node.js 20</span>
-      <span class="tag">Express</span>
-      <span class="tag">Dokploy</span>
-      <span class="tag">Hostinger VPS</span>
-    </div>
-
-    <div class="footer">
-      Deployment demo &nbsp;·&nbsp; <span>VPN Server Project</span>
+<!-- ── Sidebar ── -->
+<aside class="sidebar">
+  <div class="logo">
+    <div class="logo-icon">🔒</div>
+    <div>
+      <div class="logo-text">VPN Server</div>
+      <div class="logo-sub">Admin Dashboard</div>
     </div>
   </div>
 
-  <script>
-    function formatUptime(seconds) {
-      const h = Math.floor(seconds / 3600);
-      const m = Math.floor((seconds % 3600) / 60);
-      const s = seconds % 60;
-      if (h > 0) return `${h}h ${m}m`;
-      if (m > 0) return `${m}m ${s}s`;
-      return `${s}s`;
-    }
+  <nav class="nav">
+    <div class="nav-item active" data-section="dashboard">
+      <span class="icon">📊</span> Dashboard
+    </div>
+    <div class="nav-item" data-section="connections">
+      <span class="icon">🔗</span> Connections
+    </div>
+    <div class="nav-item" data-section="network">
+      <span class="icon">📡</span> Network
+    </div>
+    <div class="nav-item" data-section="logs">
+      <span class="icon">📋</span> Live Logs
+    </div>
+    <div class="nav-item" data-section="settings">
+      <span class="icon">⚙️</span> Settings
+    </div>
+  </nav>
 
-    async function fetchStatus() {
-      try {
-        const res = await fetch('/api/status');
-        const data = await res.json();
-        document.getElementById('uptime-counter').textContent = formatUptime(data.uptime);
-        document.getElementById('hostname').textContent = data.hostname;
-        document.getElementById('memory').textContent = data.memory.free;
-        const t = new Date(data.timestamp);
-        document.getElementById('timestamp').textContent =
-          t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      } catch (e) {
-        console.error('Status fetch failed', e);
-      }
-    }
+  <div class="sidebar-footer">
+    <span class="status-dot"></span>
+    <span id="sb-uptime">—</span>
+  </div>
+</aside>
 
-    fetchStatus();
-    setInterval(fetchStatus, 5000);
-  </script>
+<!-- ── Main ── -->
+<div class="main">
+  <header class="topbar">
+    <div class="page-title" id="page-title">Dashboard</div>
+    <div class="topbar-right">
+      <span class="hostname-tag" id="top-hostname">—</span>
+      <span class="badge-online">● Online</span>
+    </div>
+  </header>
+
+  <div class="content">
+
+    <!-- Dashboard -->
+    <section class="section active" id="s-dashboard">
+      <div class="cards">
+        <div class="card c-cpu">
+          <div class="card-label">CPU Usage</div>
+          <div class="card-value" id="d-cpu">0%</div>
+          <div class="card-bar"><div class="card-bar-fill" id="d-cpu-bar" style="width:0%"></div></div>
+          <div class="card-sub" id="d-cpu-cores">— cores</div>
+        </div>
+        <div class="card c-mem">
+          <div class="card-label">Memory</div>
+          <div class="card-value" id="d-mem">0%</div>
+          <div class="card-bar"><div class="card-bar-fill" id="d-mem-bar" style="width:0%"></div></div>
+          <div class="card-sub" id="d-mem-sub">— / —</div>
+        </div>
+        <div class="card c-conn">
+          <div class="card-label">Active Peers</div>
+          <div class="card-value" id="d-peers">0</div>
+          <div class="card-sub">VPN clients online</div>
+        </div>
+        <div class="card c-up">
+          <div class="card-label">Uptime</div>
+          <div class="card-value" id="d-uptime">—</div>
+          <div class="card-sub">Server running</div>
+        </div>
+        <div class="card c-net">
+          <div class="card-label">Total Traffic</div>
+          <div class="card-value" id="d-traffic">—</div>
+          <div class="card-sub" id="d-traffic-sub">↑ — ↓ —</div>
+        </div>
+      </div>
+
+      <div class="chart-grid">
+        <div class="chart-box">
+          <h3>CPU Usage — last 60s</h3>
+          <div class="chart-wrap"><canvas id="cpu-chart"></canvas></div>
+        </div>
+        <div class="chart-box">
+          <h3>Memory Usage</h3>
+          <div class="chart-wrap"><canvas id="mem-chart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="table-box">
+        <div class="table-header">
+          <h3>Active Peers</h3>
+          <button class="btn btn-primary" id="add-peer-btn">+ Add Peer</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th><th>Tunnel IP</th><th>Location</th>
+              <th>Protocol</th><th>Download</th><th>Upload</th><th>Status</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="peers-mini-body">
+            <tr><td colspan="8" style="color:var(--muted);text-align:center;padding:20px">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Connections -->
+    <section class="section" id="s-connections">
+      <div class="table-box" style="margin-bottom:0">
+        <div class="table-header">
+          <h3>VPN Connections</h3>
+          <button class="btn btn-primary" id="add-peer-btn2">+ Add Peer</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th><th>Tunnel IP</th><th>Public IP</th><th>Country</th>
+              <th>Protocol</th><th>Connected</th><th>Rx</th><th>Tx</th><th>Status</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="peers-full-body">
+            <tr><td colspan="10" style="color:var(--muted);text-align:center;padding:20px">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Network -->
+    <section class="section" id="s-network">
+      <div class="cards" style="margin-bottom:20px">
+        <div class="card c-net">
+          <div class="card-label">Total Downloaded</div>
+          <div class="card-value" id="n-rx">—</div>
+          <div class="card-sub">From VPN clients</div>
+        </div>
+        <div class="card c-net">
+          <div class="card-label">Total Uploaded</div>
+          <div class="card-value" id="n-tx">—</div>
+          <div class="card-sub">To VPN clients</div>
+        </div>
+      </div>
+      <div class="chart-box" style="margin-bottom:20px">
+        <h3>Network Traffic — last 60s</h3>
+        <div class="chart-wrap" style="height:200px"><canvas id="net-chart"></canvas></div>
+      </div>
+      <div class="chart-box">
+        <h3>Memory Trend — last 60s</h3>
+        <div class="chart-wrap" style="height:160px"><canvas id="mem2-chart"></canvas></div>
+      </div>
+    </section>
+
+    <!-- Logs -->
+    <section class="section" id="s-logs">
+      <div class="log-box">
+        <div class="log-header">
+          <h3>Live Server Logs</h3>
+          <div style="display:flex;gap:8px;align-items:center">
+            <span id="log-count" style="font-size:11px;color:var(--muted)">0 entries</span>
+            <button class="btn btn-warn" id="clear-logs-btn">Clear</button>
+          </div>
+        </div>
+        <div class="log-terminal" id="log-terminal"></div>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section class="section" id="s-settings">
+      <div class="settings-grid">
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">VPN Server</div>
+            <div class="setting-sub">Enable or disable the VPN endpoint</div>
+          </div>
+          <div class="toggle on" id="tog-vpn"></div>
+        </div>
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Kill Switch</div>
+            <div class="setting-sub">Block traffic if VPN drops</div>
+          </div>
+          <div class="toggle on" id="tog-kill"></div>
+        </div>
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">DNS Leak Protection</div>
+            <div class="setting-sub">Force all DNS through tunnel</div>
+          </div>
+          <div class="toggle on" id="tog-dns"></div>
+        </div>
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Auto-reconnect</div>
+            <div class="setting-sub">Reconnect dropped peers automatically</div>
+          </div>
+          <div class="toggle" id="tog-auto"></div>
+        </div>
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Protocol</div>
+            <div class="setting-sub">Default tunnel protocol</div>
+          </div>
+          <select class="select-input">
+            <option>WireGuard</option>
+            <option>OpenVPN</option>
+            <option>IKEv2</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Port</div>
+            <div class="setting-sub">Listening port for VPN</div>
+          </div>
+          <select class="select-input">
+            <option>51820 (WireGuard)</option>
+            <option>1194 (OpenVPN)</option>
+            <option>500 (IKEv2)</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+  </div><!-- /content -->
+</div><!-- /main -->
+
+<script>
+// ── Charts ──────────────────────────────────────────────────────────
+const labels60 = Array(60).fill('');
+const cpuData  = Array(60).fill(0);
+const memData  = Array(60).fill(0);
+const netRxData= Array(60).fill(0);
+const netTxData= Array(60).fill(0);
+let prevNetRx=0, prevNetTx=0;
+
+const mkLine = (ctx, datasets, yMax) => new Chart(ctx, {
+  type:'line',
+  data:{ labels:labels60, datasets },
+  options:{
+    responsive:true, maintainAspectRatio:false, animation:false,
+    plugins:{ legend:{ display: datasets.length > 1, labels:{ color:'#4a5070', font:{size:11} } } },
+    scales:{
+      x:{ display:false },
+      y:{ max:yMax, min:0, grid:{ color:'rgba(255,255,255,0.04)' }, ticks:{ color:'#4a5070', font:{size:10} } }
+    },
+    elements:{ point:{ radius:0 }, line:{ tension:0.3, borderWidth:2 } }
+  }
+});
+
+const mkDoughnut = (ctx) => new Chart(ctx, {
+  type:'doughnut',
+  data:{
+    labels:['Used','Free'],
+    datasets:[{ data:[0,100], backgroundColor:['#9b6fff','#1e2235'], borderWidth:0, hoverOffset:4 }]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false, cutout:'72%',
+    plugins:{
+      legend:{ display:false },
+      tooltip:{ callbacks:{ label: ctx => ` ${ctx.parsed}%` } }
+    }
+  }
+});
+
+const cpuChart  = mkLine(document.getElementById('cpu-chart'),
+  [{ label:'CPU %', data:cpuData, borderColor:'#00d4ff', backgroundColor:'rgba(0,212,255,0.07)', fill:true }], 100);
+
+const memChart  = mkDoughnut(document.getElementById('mem-chart'));
+
+const netChart  = mkLine(document.getElementById('net-chart'), [
+  { label:'Download KB/s', data:netRxData, borderColor:'#4f7cff', backgroundColor:'rgba(79,124,255,0.06)', fill:true },
+  { label:'Upload KB/s',   data:netTxData, borderColor:'#9b6fff', backgroundColor:'rgba(155,111,255,0.06)', fill:true },
+], null);
+
+const mem2Chart = mkLine(document.getElementById('mem2-chart'),
+  [{ label:'Mem %', data:memData, borderColor:'#9b6fff', backgroundColor:'rgba(155,111,255,0.07)', fill:true }], 100);
+
+// ── Helpers ──────────────────────────────────────────────────────────
+function fmtBytes(b) {
+  if (b > 1e9) return (b/1e9).toFixed(2)+' GB';
+  if (b > 1e6) return (b/1e6).toFixed(1)+' MB';
+  if (b > 1e3) return (b/1e3).toFixed(0)+' KB';
+  return b+' B';
+}
+function fmtUptime(s) {
+  const h=Math.floor(s/3600), m=Math.floor((s%3600)/60), sec=s%60;
+  if (h>0) return `${h}h ${m}m`;
+  if (m>0) return `${m}m ${sec}s`;
+  return `${sec}s`;
+}
+function timeSince(ms) {
+  const s=Math.floor((Date.now()-ms)/1000);
+  if (s<60) return `${s}s ago`;
+  const m=Math.floor(s/60); if (m<60) return `${m}m ago`;
+  const h=Math.floor(m/60); return `${h}h ago`;
+}
+
+// ── Render peers (mini table on dashboard) ───────────────────────────
+function renderPeersMini(peers) {
+  const tbody = document.getElementById('peers-mini-body');
+  if (!peers.length) { tbody.innerHTML='<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:20px">No active peers</td></tr>'; return; }
+  tbody.innerHTML = peers.map(p => `
+    <tr>
+      <td><span class="peer-name">${p.name}</span></td>
+      <td style="color:var(--muted)">${p.ip}</td>
+      <td>${p.flag} ${p.country}</td>
+      <td><span class="proto-badge ${p.protocol==='WireGuard'?'proto-wg':'proto-ovpn'}">${p.protocol}</span></td>
+      <td>${fmtBytes(p.bytesRx)}</td>
+      <td>${fmtBytes(p.bytesTx)}</td>
+      <td><span class="${p.active===false?'status-inactive':'status-active'}">${p.active===false?'● Offline':'● Online'}</span></td>
+      <td><button class="btn btn-danger" onclick="removePeer('${p.id}')">Remove</button></td>
+    </tr>`).join('');
+}
+
+// ── Render peers (full connections table) ────────────────────────────
+function renderPeersFull(peers) {
+  const tbody = document.getElementById('peers-full-body');
+  if (!peers.length) { tbody.innerHTML='<tr><td colspan="10" style="color:var(--muted);text-align:center;padding:20px">No peers</td></tr>'; return; }
+  tbody.innerHTML = peers.map(p => `
+    <tr>
+      <td><span class="peer-name">${p.name}</span></td>
+      <td style="font-family:monospace;color:var(--cyan)">${p.ip}</td>
+      <td style="font-family:monospace;color:var(--muted)">${p.publicIp}</td>
+      <td>${p.flag} ${p.country}</td>
+      <td><span class="proto-badge ${p.protocol==='WireGuard'?'proto-wg':'proto-ovpn'}">${p.protocol}</span></td>
+      <td style="color:var(--muted)">${timeSince(p.connectedAt)}</td>
+      <td style="color:#6be0a8">${fmtBytes(p.bytesRx)}</td>
+      <td style="color:#7fa0ff">${fmtBytes(p.bytesTx)}</td>
+      <td><span class="${p.active===false?'status-inactive':'status-active'}">${p.active===false?'● Offline':'● Online'}</span></td>
+      <td style="display:flex;gap:6px">
+        <button class="btn btn-warn" onclick="togglePeer('${p.id}')">${p.active===false?'Connect':'Disconnect'}</button>
+        <button class="btn btn-danger" onclick="removePeer('${p.id}')">Remove</button>
+      </td>
+    </tr>`).join('');
+}
+
+// ── Render logs ───────────────────────────────────────────────────────
+let autoScroll = true;
+function renderLogs(logs) {
+  const el = document.getElementById('log-terminal');
+  document.getElementById('log-count').textContent = logs.length+' entries';
+  el.innerHTML = logs.map(l => {
+    const t = l.time.split('T')[1].split('.')[0];
+    const cls = l.msg.includes('[WARN]')?'log-warn':l.msg.includes('[DATA]')?'log-data':l.msg.includes('[ERR]')?'log-err':'log-info';
+    return `<div class="log-line ${cls}"><span class="ts">${t}</span><span class="msg">${l.msg}</span></div>`;
+  }).join('');
+  if (autoScroll) el.scrollTop = el.scrollHeight;
+}
+
+// ── WebSocket ─────────────────────────────────────────────────────────
+function connect() {
+  const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
+  const ws = new WebSocket(`${protocol}://${location.host}`);
+
+  ws.onmessage = e => {
+    const d = JSON.parse(e.data);
+    if (d.type !== 'update') return;
+
+    // Topbar
+    document.getElementById('top-hostname').textContent = d.hostname;
+    document.getElementById('sb-uptime').textContent = 'up ' + fmtUptime(d.uptime);
+
+    // Stat cards
+    document.getElementById('d-cpu').textContent     = d.cpu + '%';
+    document.getElementById('d-cpu-bar').style.width = d.cpu + '%';
+    document.getElementById('d-cpu-cores').textContent = navigator.hardwareConcurrency + ' cores';
+    document.getElementById('d-mem').textContent     = d.memPct + '%';
+    document.getElementById('d-mem-bar').style.width = d.memPct + '%';
+    document.getElementById('d-mem-sub').textContent =
+      fmtBytes(d.memory.used) + ' / ' + fmtBytes(d.memory.total);
+    const activePeers = d.peers.filter(p => p.active !== false).length;
+    document.getElementById('d-peers').textContent   = activePeers;
+    document.getElementById('d-uptime').textContent  = fmtUptime(d.uptime);
+    document.getElementById('d-traffic').textContent = fmtBytes(d.netRx + d.netTx);
+    document.getElementById('d-traffic-sub').textContent =
+      '↑ ' + fmtBytes(d.netTx) + '  ↓ ' + fmtBytes(d.netRx);
+
+    // Network section
+    document.getElementById('n-rx').textContent = fmtBytes(d.netRx);
+    document.getElementById('n-tx').textContent = fmtBytes(d.netTx);
+
+    // Charts: CPU
+    cpuData.push(d.cpu); cpuData.shift();
+    cpuChart.update();
+
+    // Charts: Mem doughnut
+    memChart.data.datasets[0].data = [d.memPct, 100 - d.memPct];
+    memChart.update();
+
+    // Charts: Mem line
+    memData.push(d.memPct); memData.shift();
+    mem2Chart.update();
+
+    // Charts: Network KB/s
+    const rxKb = Math.round((d.netRx - prevNetRx) / 1024);
+    const txKb = Math.round((d.netTx - prevNetTx) / 1024);
+    if (prevNetRx > 0) { netRxData.push(rxKb); netRxData.shift(); netTxData.push(txKb); netTxData.shift(); }
+    prevNetRx = d.netRx; prevNetTx = d.netTx;
+    netChart.update();
+
+    // Tables
+    renderPeersMini(d.peers);
+    renderPeersFull(d.peers);
+
+    // Logs
+    renderLogs(d.logs);
+  };
+
+  ws.onclose = () => setTimeout(connect, 2000);
+}
+connect();
+
+// ── Nav ───────────────────────────────────────────────────────────────
+const titles = { dashboard:'Dashboard', connections:'Connections', network:'Network', logs:'Live Logs', settings:'Settings' };
+document.querySelectorAll('.nav-item').forEach(el => {
+  el.addEventListener('click', () => {
+    document.querySelectorAll('.nav-item').forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('.section').forEach(x => x.classList.remove('active'));
+    el.classList.add('active');
+    const sec = el.dataset.section;
+    document.getElementById('s-' + sec).classList.add('active');
+    document.getElementById('page-title').textContent = titles[sec];
+  });
+});
+
+// ── Actions ───────────────────────────────────────────────────────────
+async function addPeer() {
+  await fetch('/api/peer/add', { method:'POST' });
+}
+document.getElementById('add-peer-btn').addEventListener('click',  addPeer);
+document.getElementById('add-peer-btn2').addEventListener('click', addPeer);
+
+async function togglePeer(id) {
+  await fetch(`/api/peer/${id}/toggle`, { method:'POST' });
+}
+async function removePeer(id) {
+  await fetch(`/api/peer/${id}`, { method:'DELETE' });
+}
+
+document.getElementById('clear-logs-btn').addEventListener('click', () => {
+  document.getElementById('log-terminal').innerHTML = '';
+});
+
+document.getElementById('log-terminal').addEventListener('scroll', e => {
+  const el = e.target;
+  autoScroll = el.scrollHeight - el.scrollTop - el.clientHeight < 20;
+});
+
+// ── Toggles ───────────────────────────────────────────────────────────
+document.querySelectorAll('.toggle').forEach(t => {
+  t.addEventListener('click', () => t.classList.toggle('on'));
+});
+</script>
 </body>
 </html>
